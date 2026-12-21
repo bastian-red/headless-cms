@@ -19,6 +19,10 @@ updates:
       # Majors (Next, React, Prisma, Node types) are planned migrations, not bot PRs.
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # Pinned with a pnpm patch (patches/): a bump means regenerating the
+      # patch by hand, and Dependabot cannot update a patched package.
+      - dependency-name: "next"
+      - dependency-name: "@asteasolutions/zod-to-openapi"
   - package-ecosystem: docker
     directories: ["**/*"]
     schedule:
