@@ -546,7 +546,7 @@ that holds it and how to read its health check.
 
 ## Running it
 
-Requires Node 20+, pnpm 9 and Docker.
+Requires Node 24+, pnpm 9 and Docker.
 
 ```bash
 pnpm install
