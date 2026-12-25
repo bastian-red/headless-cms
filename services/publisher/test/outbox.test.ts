@@ -1,3 +1,4 @@
+import type { PrismaClient } from '@cms/db';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { MAX_BACKOFF_MS, backlog, claimDue, drain } from '../src/outbox';
@@ -98,6 +99,23 @@ describe('drain', () => {
     const first = await claimDue(db);
     expect(first.map((e) => e.id)).toEqual([id]);
     expect(await claimDue(db)).toEqual([]);
+  });
+
+  it('passes over what another publisher is claiming, without waiting for it', async () => {
+    const ids = await newEvents(2);
+    const other = connect();
+    try {
+      await db.$transaction(async (tx) => {
+        const [held] = await claimDue(tx as PrismaClient, { limit: 1 });
+        const second = await Promise.race([
+          claimDue(other),
+          new Promise<'waited'>((resolve) => setTimeout(resolve, 3_000, 'waited')),
+        ]);
+        expect(second).toMatchObject([{ id: ids.find((id) => id !== held!.id) }]);
+      });
+    } finally {
+      await other.$disconnect();
+    }
   });
 
   it('delivers each event exactly once when three publishers drain at the same time', async () => {
