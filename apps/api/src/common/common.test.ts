@@ -107,6 +107,20 @@ describe('ZodPipe', () => {
   });
 });
 
+describe('a request with no body', () => {
+  it('names the missing fields', () => {
+    const pipe = new ZodPipe(z.object({ email: z.string(), password: z.string() }));
+    try {
+      pipe.transform(undefined, { type: 'body' });
+      expect.unreachable('should have thrown');
+    } catch (error) {
+      expect((error as BadRequestException).getResponse()).toEqual(
+        invalidBody(['email', 'password']),
+      );
+    }
+  });
+});
+
 describe('DomainErrorFilter', () => {
   function harness(): {
     filter: DomainErrorFilter;

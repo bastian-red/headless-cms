@@ -46,6 +46,20 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
     },
+    // `prisma generate` writes TypeScript into src/, which tsc and vitest then read. So
+    // the two tasks below wait for the build that writes it, and a cached build has to
+    // bring the client back along with dist/.
+    "@cms/db#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", "src/generated/**"]
+    },
+    "@cms/db#typecheck": {
+      "dependsOn": ["build"]
+    },
+    "@cms/db#test": {
+      "dependsOn": ["build"],
+      "outputs": ["coverage/**"]
+    },
     "dev": {
       "dependsOn": ["^build"],
       "cache": false,

@@ -13,7 +13,7 @@
  */
 import { createServer } from 'node:http';
 
-import { createPrismaClient } from '@cms/db';
+import { createPrismaClient, pingDatabase } from '@cms/db';
 import { ConnectionLog, describeError } from '@cms/shared/server';
 
 import { loadConfig } from './config';
@@ -81,9 +81,7 @@ async function main(): Promise<void> {
   };
 
   const probes = {
-    postgres: async () => {
-      await prisma.$queryRaw`SELECT 1`;
-    },
+    postgres: () => pingDatabase(prisma),
     outbox: async () => {
       const state = await backlog(prisma);
       if (state.oldestSeconds !== null && state.oldestSeconds > BACKLOG_FAIL_SECONDS) {

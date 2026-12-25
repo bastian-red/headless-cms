@@ -325,7 +325,7 @@ function run(suite) {
             'vitest',
             'run',
             '--config',
-            'vitest.integration.config.ts',
+            'vitest.integration.config.mts',
           ],
           { ...options, env: { ...process.env, DATABASE_URL: integrationDatabase() } },
         )

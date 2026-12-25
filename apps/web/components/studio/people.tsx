@@ -10,6 +10,7 @@ import {
   type CreateUserState,
   type SimpleState,
 } from '../../app/studio/actions';
+import { keepFields } from '../../lib/submit-form';
 import { FieldError } from './field';
 import { Result } from './result';
 import { useFocusFirstError } from './use-focus-first-error';
@@ -23,7 +24,7 @@ export function RoleForm({ userId, name, role }: { userId: string; name: string;
     kind: 'idle',
   });
   return (
-    <form action={action} className="role-form">
+    <form action={action} onSubmit={keepFields(action)} className="role-form">
       <input type="hidden" name="userId" value={userId} />
       <label htmlFor={`${id}-role`} className="visually-hidden">
         Role for {name}
@@ -78,6 +79,7 @@ export function NewPersonForm() {
     <form
       ref={formRef}
       action={action}
+      onSubmit={keepFields(action)}
       className="panel"
       noValidate
       key={state.kind === 'done' ? state.at : 'draft'}

@@ -5,7 +5,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import { createPrismaClient, type PrismaClient } from '../src/client';
-import { violatedConstraint, violatedUniqueIndex } from '../src/errors';
 
 const url = process.env.DATABASE_URL;
 if (url === undefined || url === '' || !url.includes('cms_it')) {
@@ -99,11 +98,16 @@ export async function refused(write: Promise<unknown>): Promise<unknown> {
   throw new Error('the write was accepted; the database should have refused it');
 }
 
-/** Whether `error` names `constraint`, through either Prisma vocabulary. */
+/** Whether `error` names `constraint`, however the write was made. */
 export function names(error: unknown, constraint: string): boolean {
-  if (violatedConstraint(error, constraint) || violatedUniqueIndex(error, constraint)) return true;
-  // A foreign-key refusal from the typed client names the constraint in
-  // meta.field_name rather than meta.target.
-  const meta = (error as { meta?: { field_name?: unknown } }).meta;
-  return typeof meta?.field_name === 'string' && meta.field_name.includes(constraint);
+  const cause = (error as { meta?: { driverAdapterError?: { cause?: PgCause } } } | null)?.meta
+    ?.driverAdapterError?.cause;
+  return (
+    cause?.constraint?.index === constraint || cause?.originalMessage?.includes(constraint) === true
+  );
+}
+
+interface PgCause {
+  readonly originalMessage?: string;
+  readonly constraint?: { readonly index?: string };
 }

@@ -298,10 +298,8 @@ canaries (with the long-form post as the positive control, so a scan that read n
   the sitemap and the feed. `robots.txt` keeps crawlers out of `/studio`, `/preview`, `/sign-in`
   and `/api/`.
 
-Next 16.4.1 sent `Location` twice on the first render of an on-demand redirect (it sets the header
-while rendering, then replays the cache entry's headers onto the same response).
-`patches/next@16.4.1.patch` skips a replayed header the response already carries with the same
-value, and the E2E lane asserts exactly one `Location` on a fresh build.
+Next 16.4.1 sent `Location` twice on the first render of an on-demand redirect. 16.5.3 does not, so
+the patch for it is gone; the E2E lane still asserts exactly one `Location` on a fresh build.
 
 ### Lighthouse budgets
 
@@ -555,6 +553,7 @@ sed -i "s|^AUTH_SECRET=|AUTH_SECRET=$(openssl rand -base64 32)|" .env
 sed -i "s|^REVALIDATE_SECRET=.*|REVALIDATE_SECRET=$(openssl rand -base64 32)|" .env
 sed -i "s|^CONTENT_API_KEY=.*|CONTENT_API_KEY=$(node scripts/new-api-key.mjs)|" .env
 docker compose -f infra/docker-compose.yml up -d     # Postgres :5444, Redis :6390
+pnpm db:generate                                      # the Prisma client
 pnpm db:deploy && pnpm db:seed                        # registers the site's key, writes search documents
 pnpm dev                                              # web :3000, api :4000, publisher :4400
 ```

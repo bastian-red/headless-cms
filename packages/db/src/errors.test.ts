@@ -1,168 +1,129 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  PG_CHECK_VIOLATION,
-  PG_UNIQUE_VIOLATION,
-  PRISMA_FOREIGN_KEY_VIOLATION,
-  PRISMA_UNIQUE_VIOLATION,
+  POST_HEAD_SAME_POST,
+  POST_PUBLISHED_SAME_POST,
+  POST_SLUG_UNIQUE,
+  REVISION_IMMUTABLE,
+  SLUG_REDIRECT_NOT_LIVE,
   UNIQUE_INDEXES,
-  UNIQUE_INDEX_COLUMNS,
   USER_EMAIL_UNIQUE,
 } from './constraints';
 import {
   isCheckViolation,
+  isForeignKeyViolation,
   isNotFound,
   isUniqueViolation,
-  violatedConstraint,
   violatedUniqueIndex,
 } from './errors';
 
-/** A name no migration declares: "some other unique index" for the negative cases. */
-const OTHER_KEY = 'some_other_key';
-
-/** What the typed client raises for a unique violation. */
-const typed = (code: string, target: string[]) => ({ code, meta: { target }, message: 'ignored' });
-
 /**
- * What a $queryRaw violation looks like: PrismaClientUnknownRequestError, whose
- * `code` is undefined and whose SQLSTATE is only inside the message text. This
- * is the shape project004's predicates missed, turning every conflict into a 500
- * while the unit tests passed against a fixture no client ever produces.
+ * The fields the predicates read, copied from real errors: each constraint was
+ * broken against a real Postgres, through the typed client and through raw SQL.
+ * Prisma's own code differs between the two; the Postgres error does not.
  */
-const raw = (sqlstate: string, detail: string) => ({
-  name: 'PrismaClientUnknownRequestError',
-  code: undefined,
-  message: `Invalid \`prisma.$queryRaw()\` invocation:\n\nRaw query failed. Code: \`${sqlstate}\`. Message: \`${detail}\``,
+const prismaError = (code: string, originalCode: string, originalMessage: string) => ({
+  code,
+  message: 'Invalid `prisma.post.create()` invocation',
+  meta: { driverAdapterError: { cause: { originalCode, originalMessage } } },
 });
 
-describe('isUniqueViolation', () => {
-  it('recognises the typed client', () => {
-    expect(isUniqueViolation(typed('P2002', ['token']))).toBe(true);
+const unique = (code: string, index: string) =>
+  prismaError(code, '23505', `duplicate key value violates unique constraint "${index}"`);
+
+const check = (code: string) =>
+  prismaError(
+    code,
+    '23514',
+    'new row for relation "posts" violates check constraint "posts_slug_format_check"',
+  );
+
+/** Raised by a trigger, so the name opens the message instead of sitting in quotes. */
+const redirectTrigger = (code: string) =>
+  prismaError(
+    code,
+    '23514',
+    'slug_redirects_not_live: slug "a" is a live post; a redirect cannot shadow it',
+  );
+
+const foreignKey = (code: string) =>
+  prismaError(
+    code,
+    '23503',
+    `insert or update on table "posts" violates foreign key constraint "${POST_HEAD_SAME_POST}"`,
+  );
+
+/** The immutability trigger. Prisma files it under P2003, as if it were a foreign key. */
+const immutable = (code: string) =>
+  prismaError(
+    code,
+    '23001',
+    'revisions_immutable: revision cmy2 is immutable; save a new revision instead',
+  );
+
+const NOT_FOUND = {
+  code: 'P2025',
+  message: 'An operation failed because it depends on one or more records that were required',
+  meta: { modelName: 'Post', operation: 'an update' },
+};
+
+describe.each([
+  ['the typed client', 'P2002', 'P2039', 'P2003'],
+  ['raw SQL', 'P2010', 'P2010', 'P2010'],
+])('an error from %s', (_from, uniqueCode, checkCode, foreignKeyCode) => {
+  it.each(Object.values(UNIQUE_INDEXES))('names the unique index %s', (name) => {
+    expect(isUniqueViolation(unique(uniqueCode, name))).toBe(true);
+    expect(violatedUniqueIndex(unique(uniqueCode, name), name)).toBe(true);
   });
 
-  it('recognises the raw SQLSTATE, both as a code and inside a message', () => {
-    expect(isUniqueViolation({ code: PG_UNIQUE_VIOLATION })).toBe(true);
-    expect(isUniqueViolation(raw(PG_UNIQUE_VIOLATION, 'duplicate key value'))).toBe(true);
+  it('does not match a different unique index', () => {
+    const error = unique(uniqueCode, USER_EMAIL_UNIQUE);
+    expect(violatedUniqueIndex(error, POST_SLUG_UNIQUE)).toBe(false);
+    const longer = unique(uniqueCode, `${POST_SLUG_UNIQUE}2`);
+    expect(violatedUniqueIndex(longer, POST_SLUG_UNIQUE)).toBe(false);
   });
 
-  it('says no to anything else, including a bare object and null', () => {
-    expect(isUniqueViolation(null)).toBe(false);
-    expect(isUniqueViolation(undefined)).toBe(false);
-    expect(isUniqueViolation({})).toBe(false);
-    expect(isUniqueViolation(new Error('boom'))).toBe(false);
-    expect(isUniqueViolation(typed('P2003', ['x']))).toBe(false);
-  });
-});
-
-describe('isCheckViolation', () => {
-  it('recognises a CHECK failure through either vocabulary', () => {
-    expect(isCheckViolation({ code: PG_CHECK_VIOLATION })).toBe(true);
-    expect(isCheckViolation(raw(PG_CHECK_VIOLATION, 'violates check constraint'))).toBe(true);
-    expect(isCheckViolation(typed('P2002', ['x']))).toBe(false);
-  });
-});
-
-describe('violatedConstraint', () => {
-  it('reads meta.target as an array, which is where the typed client puts it', () => {
-    expect(violatedConstraint(typed('P2002', [OTHER_KEY]), OTHER_KEY)).toBe(true);
+  it('is a CHECK violation, and only the one it names', () => {
+    expect(isCheckViolation(check(checkCode))).toBe(true);
+    expect(isCheckViolation(check(checkCode), 'posts_slug_format_check')).toBe(true);
+    expect(isCheckViolation(check(checkCode), SLUG_REDIRECT_NOT_LIVE)).toBe(false);
+    expect(isUniqueViolation(check(checkCode))).toBe(false);
   });
 
-  it('reads meta.constraint, which is where a raw violation puts it', () => {
-    expect(violatedConstraint({ meta: { constraint: OTHER_KEY } }, OTHER_KEY)).toBe(true);
+  it('names the trigger that keeps a redirect off a live slug', () => {
+    expect(isCheckViolation(redirectTrigger(checkCode), SLUG_REDIRECT_NOT_LIVE)).toBe(true);
   });
 
-  it('falls back to the message, which is the only place a raw error names it', () => {
-    expect(
-      violatedConstraint(
-        raw(PG_UNIQUE_VIOLATION, `duplicate key value violates unique constraint "${OTHER_KEY}"`),
-        OTHER_KEY,
-      ),
-    ).toBe(true);
+  it('is a foreign key violation, and only the one it names', () => {
+    const error = foreignKey(foreignKeyCode);
+    expect(isForeignKeyViolation(error, POST_HEAD_SAME_POST)).toBe(true);
+    expect(isForeignKeyViolation(error, POST_PUBLISHED_SAME_POST)).toBe(false);
+    expect(isCheckViolation(error)).toBe(false);
   });
 
-  it('does not match a different constraint', () => {
-    expect(violatedConstraint(typed('P2002', [USER_EMAIL_UNIQUE]), OTHER_KEY)).toBe(false);
-    expect(violatedConstraint(null, OTHER_KEY)).toBe(false);
+  it('does not take the immutability trigger for a foreign key', () => {
+    const error = immutable(foreignKeyCode);
+    expect(isForeignKeyViolation(error)).toBe(false);
+    expect(isCheckViolation(error, REVISION_IMMUTABLE)).toBe(false);
   });
 });
 
 describe('isNotFound', () => {
   it('is P2025 and nothing else', () => {
-    expect(isNotFound({ code: 'P2025' })).toBe(true);
-    expect(isNotFound({ code: 'P2002' })).toBe(false);
+    expect(isNotFound(NOT_FOUND)).toBe(true);
+    expect(isNotFound(unique('P2002', POST_SLUG_UNIQUE))).toBe(false);
   });
 });
 
-/**
- * `violatedUniqueIndex`, against BOTH shapes a violation actually arrives in.
- *
- * The two shapes below are the ones `@prisma/client@5` produces: the typed
- * client reports columns in `meta.target` and never the index name, `$queryRaw`
- * reports the name only in the message. The integration lane provokes a real
- * duplicate slug through the API and asserts the 409, which is what proves these
- * shapes are the real ones rather than remembered ones.
- */
-describe('violatedUniqueIndex', () => {
-  /** What the typed client raises: a `code`, columns in `meta.target`, no index name anywhere. */
-  function typedClient(columns: readonly string[]): unknown {
-    return {
-      code: PRISMA_UNIQUE_VIOLATION,
-      meta: { modelName: 'User', target: [...columns] },
-      message: `Unique constraint failed on the fields: (\`${columns.join('`,`')}\`)`,
-    };
-  }
-
-  /** What `$queryRaw` raises: no `code`, no `meta`, the SQLSTATE and the name in the text. */
-  function rawQuery(name: string): unknown {
-    return {
-      message: `${PG_UNIQUE_VIOLATION} duplicate key value violates unique constraint "${name}"`,
-    };
-  }
-
-  it.each(Object.values(UNIQUE_INDEXES))('matches %s through the typed client', (name) => {
-    expect(violatedUniqueIndex(typedClient(UNIQUE_INDEX_COLUMNS[name]!), name)).toBe(true);
-  });
-
-  it.each(Object.values(UNIQUE_INDEXES))('matches %s through a raw query', (name) => {
-    expect(violatedUniqueIndex(rawQuery(name), name)).toBe(true);
-  });
-
-  /**
-   * The regression that motivated the whole function. `users_email_key` never
-   * appears in a typed-client error, so the name-only predicate is false and the
-   * duplicate sign-up becomes a 500.
-   */
-  it('is what a name-only check gets wrong', () => {
-    const error = typedClient(['email']);
-    expect(violatedConstraint(error, USER_EMAIL_UNIQUE)).toBe(false);
-    expect(violatedUniqueIndex(error, USER_EMAIL_UNIQUE)).toBe(true);
-  });
-
-  it('does not match a different index, or a superset of its columns', () => {
-    // A subset or an overlap must not count as a match, or every unique
-    // violation would look like every other one.
-    expect(violatedUniqueIndex(typedClient(['slug']), USER_EMAIL_UNIQUE)).toBe(false);
-    expect(violatedUniqueIndex(typedClient(['email', 'name']), USER_EMAIL_UNIQUE)).toBe(false);
-  });
-
-  it('refuses an error that is not a unique violation at all', () => {
-    expect(
-      violatedUniqueIndex(
-        { code: PRISMA_FOREIGN_KEY_VIOLATION, meta: { target: ['email'] } },
-        USER_EMAIL_UNIQUE,
-      ),
-    ).toBe(false);
-    expect(violatedUniqueIndex(new Error('connect ECONNREFUSED'), USER_EMAIL_UNIQUE)).toBe(false);
-    expect(violatedUniqueIndex(null, USER_EMAIL_UNIQUE)).toBe(false);
-  });
-
-  it('answers false for a name it has no columns for, rather than guessing', () => {
-    expect(violatedUniqueIndex(typedClient(['email']), 'some_index_nobody_declared')).toBe(false);
-  });
-
-  it('has a column list for every unique index, and for nothing else', () => {
-    // A new unique index added to the group without its columns would make the
-    // typed-client half of the predicate silently false for it.
-    expect(Object.keys(UNIQUE_INDEX_COLUMNS).sort()).toEqual(Object.values(UNIQUE_INDEXES).sort());
-  });
+describe('nothing here throws on a value that is not a database error', () => {
+  it.each([[null], [undefined], ['a string'], [{}], [new Error('connect ECONNREFUSED')]])(
+    'says no to %s',
+    (value) => {
+      expect(isUniqueViolation(value)).toBe(false);
+      expect(violatedUniqueIndex(value, POST_SLUG_UNIQUE)).toBe(false);
+      expect(isCheckViolation(value)).toBe(false);
+      expect(isForeignKeyViolation(value)).toBe(false);
+      expect(isNotFound(value)).toBe(false);
+    },
+  );
 });

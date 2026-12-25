@@ -167,7 +167,7 @@ export async function call<T = unknown>(
     ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
   });
   const text = await response.text();
-  let body: unknown = undefined;
+  let body: unknown;
   try {
     body = text === '' ? undefined : JSON.parse(text);
   } catch {
@@ -249,9 +249,9 @@ export function transition(
  */
 export function routes(harness: Harness): string[] {
   const express = harness.app.getHttpAdapter().getInstance() as {
-    _router: { stack: { route?: { path: string; methods: Record<string, boolean> } }[] };
+    router: { stack: { route?: { path: string; methods: Record<string, boolean> } }[] };
   };
-  return express._router.stack
+  return express.router.stack
     .flatMap((layer) =>
       layer.route === undefined
         ? []

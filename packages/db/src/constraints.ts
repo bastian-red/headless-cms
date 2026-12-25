@@ -6,8 +6,6 @@
  * migration, so a renamed index cannot leave a catch block matching nothing.
  */
 
-export const PRISMA_UNIQUE_VIOLATION = 'P2002';
-export const PRISMA_FOREIGN_KEY_VIOLATION = 'P2003';
 export const PRISMA_NOT_FOUND = 'P2025';
 
 export const PG_UNIQUE_VIOLATION = '23505';
@@ -30,15 +28,6 @@ export const UNIQUE_INDEXES = Object.freeze({
   TAG_SLUG_UNIQUE,
   TAG_NAME_UNIQUE,
   MEDIA_SHA256_UNIQUE,
-});
-
-export const UNIQUE_INDEX_COLUMNS: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  [USER_EMAIL_UNIQUE]: Object.freeze(['email']),
-  [POST_SLUG_UNIQUE]: Object.freeze(['slug']),
-  [REVISION_NUMBER_UNIQUE]: Object.freeze(['post_id', 'number']),
-  [TAG_SLUG_UNIQUE]: Object.freeze(['slug']),
-  [TAG_NAME_UNIQUE]: Object.freeze(['name']),
-  [MEDIA_SHA256_UNIQUE]: Object.freeze(['sha256']),
 });
 
 /** Trigger-raised refusals (the trigger passes its own name as CONSTRAINT). */

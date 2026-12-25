@@ -22,13 +22,17 @@
 // drop the composite foreign keys above.
 
 generator client {
-  provider = "prisma-client-js"
-  output   = "../generated/client"
+  provider     = "prisma-client"
+  // TypeScript inside src/, so the package build compiles it like its own code and
+  // a production install (`pnpm deploy --prod`) copies it with the rest of dist/.
+  output       = "../src/generated"
+  moduleFormat = "cjs"
 }
 
+// The connection lives outside the schema: prisma.config.ts for migrations and
+// `createPrismaClient()` in src/client.ts for the apps.
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 /// Who may do what is `PERMISSIONS` in @cms/shared; the spelling here is the

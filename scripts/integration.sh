@@ -34,11 +34,11 @@ pnpm exec turbo run build --filter='!@cms/web' --output-logs=errors-only >/dev/n
 
 echo "integration: database ${DATABASE_URL%%\?*}, redis ${REDIS_URL}"
 pnpm --filter @cms/db exec node -e "
-  const { PrismaClient } = require('./generated/client');
+  const { createPrismaClient } = require('./dist');
   const url = new URL(process.env.DATABASE_URL);
   const name = url.pathname.slice(1);
   url.pathname = '/postgres';
-  const admin = new PrismaClient({ datasources: { db: { url: url.toString() } } });
+  const admin = createPrismaClient({ url: url.toString() });
   admin.\$queryRawUnsafe('SELECT 1 FROM pg_database WHERE datname = \$1', name)
     .then((rows) => rows.length === 0 ? admin.\$executeRawUnsafe('CREATE DATABASE \"' + name + '\"') : null)
     .finally(() => admin.\$disconnect());
@@ -58,8 +58,8 @@ node scripts/db-drift.mjs
 # no test names. Counted around each phase, so the message names the phase.
 count_posts() {
   pnpm --silent --filter @cms/db exec node -e "
-    const { PrismaClient } = require('./generated/client');
-    const db = new PrismaClient();
+    const { createPrismaClient } = require('./dist');
+    const db = createPrismaClient();
     db.post.count().then((n) => console.log(n)).finally(() => db.\$disconnect());
   "
 }
@@ -70,7 +70,7 @@ leftovers() { # phase before after
 
 echo "integration: database guarantees"
 before=$(count_posts)
-pnpm --filter @cms/db exec vitest run --config vitest.integration.config.ts
+pnpm --filter @cms/db exec vitest run --config vitest.integration.config.mts
 leftovers database "$before" "$(count_posts)"
 
 # The API suites read the demo newsroom (redirects, a taken-down post, the
@@ -80,13 +80,13 @@ pnpm --filter @cms/db exec tsx prisma/seed.mts >/dev/null
 before=$(count_posts)
 
 echo "integration: search"
-pnpm --filter @cms/search exec vitest run --config vitest.integration.config.ts
+pnpm --filter @cms/search exec vitest run --config vitest.integration.config.mts
 
 echo "integration: API"
 if [[ $# -gt 0 ]]; then
-  pnpm --filter @cms/api exec vitest run --config vitest.integration.config.ts "$@"
+  pnpm --filter @cms/api exec vitest run --config vitest.integration.config.mts "$@"
 else
-  pnpm --filter @cms/api exec vitest run --config vitest.integration.config.ts
+  pnpm --filter @cms/api exec vitest run --config vitest.integration.config.mts
 fi
 leftovers "search and API" "$before" "$(count_posts)"
 
@@ -94,6 +94,6 @@ leftovers "search and API" "$before" "$(count_posts)"
 # one owns the outbox it drains, and the API suites above leave events behind.
 echo "integration: publisher (scheduling, outbox delivery)"
 before=$(count_posts)
-pnpm --filter @cms/publisher exec vitest run --config vitest.integration.config.ts
+pnpm --filter @cms/publisher exec vitest run --config vitest.integration.config.mts
 leftovers publisher "$before" "$(count_posts)"
 echo "integration: no posts left behind ($before)"

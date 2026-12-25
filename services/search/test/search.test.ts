@@ -292,7 +292,7 @@ describe('pages', () => {
     const all = (await search(query, 50)).hits;
     const crawled: SearchHit[] = [];
     let cursor: string | undefined;
-    let total = -1;
+    let total: number;
     do {
       const page = await search(query, 3, cursor);
       total = page.total;

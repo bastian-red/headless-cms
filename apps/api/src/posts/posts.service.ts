@@ -29,7 +29,6 @@ import {
   REVISION_NUMBER_UNIQUE,
   SLUG_REDIRECT_NOT_LIVE,
   isCheckViolation,
-  violatedConstraint,
   violatedUniqueIndex,
 } from '@cms/db';
 import {
@@ -478,7 +477,7 @@ export class PostsService {
       if (violatedUniqueIndex(error, POST_SLUG_UNIQUE)) {
         throw new DomainError('CONFLICT', 'Another post already uses that slug.');
       }
-      if (isCheckViolation(error) && violatedConstraint(error, SLUG_REDIRECT_NOT_LIVE)) {
+      if (isCheckViolation(error, SLUG_REDIRECT_NOT_LIVE)) {
         throw new DomainError('CONFLICT', 'That slug redirects to another post.');
       }
       if (violatedUniqueIndex(error, REVISION_NUMBER_UNIQUE)) {

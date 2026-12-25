@@ -40,7 +40,7 @@
     "@cms/config": "workspace:*",
     "@types/hast": "3.0.5",
     "@types/mdast": "4.0.4",
-    "@types/node": "^20.17.6",
+    "@types/node": "^24.0.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.2.0",
     "fast-check": "^3.23.2",
@@ -48,7 +48,8 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "typescript": "^5.6.3",
-    "vitest": "^2.1.8"
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
   },
   "peerDependencies": {
     "react": "^19.0.0"

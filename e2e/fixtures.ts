@@ -112,6 +112,26 @@ export async function signOut(page: Page) {
 export const formError = (page: Page) => page.locator('.form-error[role="alert"]');
 
 /**
+ * Load again when the page being left cancelled the load.
+ *
+ * Next's router writes to `history` a second time after a server action, once its
+ * follow-up fetch lands, and Firefox drops a document load that started in between
+ * (`NS_BINDING_ABORTED`). Only a script moves that fast. Any other failure is thrown.
+ */
+function repeatAbortedLoads(page: Page): void {
+  const goto = page.goto.bind(page);
+  page.goto = async (...args) => {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await goto(...args);
+      } catch (error) {
+        if (attempt === 3 || !String(error).includes('NS_BINDING_ABORTED')) throw error;
+      }
+    }
+  };
+}
+
+/**
  * Every spec fails on an uncaught error in the page, and every spec's browser
  * comes from its own address.
  *
@@ -130,6 +150,7 @@ export const test = base.extend<{ failOnPageError: void }>({
   },
   failOnPageError: [
     async ({ page }, use) => {
+      repeatAbortedLoads(page);
       const errors: string[] = [];
       page.on('pageerror', (error) => errors.push(error.message));
       await use();
@@ -223,6 +244,7 @@ export async function personPage(
     ...options,
   });
   const page = await context.newPage();
+  repeatAbortedLoads(page);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await signIn(page, who);

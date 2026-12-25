@@ -20,6 +20,7 @@ import {
 import { savePost, type SaveState } from '../../app/studio/actions';
 import { ArticleBody } from '../article-body';
 import { patchLines } from '../../lib/studio/patch';
+import { keepFields } from '../../lib/submit-form';
 import { sameValues, valuesOf, type PostValues } from '../../lib/studio/post-values';
 import { Counter, FieldError } from './field';
 import { useCodeMirror } from './use-codemirror';
@@ -164,8 +165,9 @@ export function PostEditor({ post, tags, aside }: Props) {
       tags: on ? [...now.tags, slug] : now.tags.filter((tag) => tag !== slug),
     }));
 
-  const onSubmit = (_event: FormEvent<HTMLFormElement>) => {
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     submitted.current = values;
+    keepFields(action)(event);
   };
 
   const deferredBody = useDeferredValue(values.body);

@@ -38,9 +38,9 @@ try {
       'prisma',
       'migrate',
       'diff',
-      '--from-url',
-      url,
-      '--to-schema-datamodel',
+      // DATABASE_URL, read by packages/db/prisma.config.ts.
+      '--from-config-datasource',
+      '--to-schema',
       'prisma/schema.prisma',
       '--script',
     ],

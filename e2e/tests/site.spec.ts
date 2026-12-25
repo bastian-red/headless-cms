@@ -174,7 +174,7 @@ test.describe('the public site', () => {
     expect(moved.status()).toBe(308);
     // Exactly one Location. The old slug is never prerendered, so the first
     // request of a fresh build renders it (a cache MISS), and Next 16.4.1 sent
-    // that render's Location twice (patches/next@16.4.1.patch).
+    // that render's Location twice.
     const locations = moved.headersArray().filter((h) => h.name.toLowerCase() === 'location');
     expect(locations.map((h) => h.value)).toEqual([`/posts/${SEEDED.renamedTo}`]);
     expect(new URL(moved.headers().location!, 'http://x').pathname).toBe(
