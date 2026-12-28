@@ -47,6 +47,9 @@ trap cleanup EXIT
 # Caller env > .env > .env.example (scripts/load-env.sh says why).
 # shellcheck source=scripts/load-env.sh
 . scripts/load-env.sh
+# The specs sign in to the same few seeded accounts dozens of times. Only this limit is
+# lifted, and the integration lane spends it.
+export RATE_LIMIT_ACCOUNT=100000
 
 [[ -n "${AUTH_SECRET:-}" ]] || export AUTH_SECRET=ci-secret-at-least-32-characters-long
 REVALIDATE_SECRET_CHECK="${REVALIDATE_SECRET:-}"

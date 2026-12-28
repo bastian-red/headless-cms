@@ -55,9 +55,12 @@ the same API an outside client would use.
   shows the role the API reads from Postgres (`GET /auth/me`), not the copy in the session, so a
   demotion takes effect on the next page load.
 - **Default-closed API.** Every route needs a service token unless it is marked `@Public()`.
-- **Rate limits scoped to what they protect.** Sign-in is capped at 5 a minute per address and
+- **Rate limits scoped to what they protect.** Sign-in is capped at 10 a minute per address and 20 in fifteen
+  minutes per account, whatever address they come from, and
   comments (from step 8) at 10. The tests prove the sign-in budget limits sign-in and nothing else,
   because `@nestjs/throttler` v6 applies every named budget to every route unless it is skipped.
+  While Redis is away the API counts in its own memory, so the site stays up and guessing still
+  ends (`apps/api/test/outage.test.ts`).
 - **Operability.** `GET /health` on the API runs a real `SELECT 1` and `PING`; the publisher's
   checks Postgres, the outbox backlog (red once an event is 5 minutes undelivered, with the last
   error) and overdue schedules (red once a post is a minute late). Both answer 503 naming the

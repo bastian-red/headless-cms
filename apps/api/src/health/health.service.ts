@@ -6,8 +6,8 @@
  * - **Postgres** runs `SELECT 1`. A pool that believes it is connected to a
  *   server which closed the socket answers a liveness check perfectly and fails
  *   on the next query.
- * - **Redis** sends `PING`. The throttler's storage is Redis (a dead one fails
- *   every request, not just a counter).
+ * - **Redis** sends `PING`. The throttler counts there, and in this process while it
+ *   is away.
  */
 import { Inject, Injectable } from '@nestjs/common';
 import type { Health, HealthCheck } from '@cms/shared';

@@ -18,27 +18,35 @@
  * (and content API calls by their key)
  * in the verified token instead, which is why `SessionGuard` runs BEFORE the
  * throttler (`app.module.ts`). Anonymous calls (sign-in, a reader's comment) are keyed
- * by address: the web app forwards the browser's address in
- * `x-forwarded-for` and `trust proxy` is one hop. Counters are per budget, not
+ * by address: the browser's, when the web server vouches for it with a signed
+ * `x-client-address` (`@cms/shared/server` client-address), else the one the call
+ * comes from. `x-forwarded-for` alone is never enough: any caller can write it. Counters are per budget, not
  * per route, so splitting a flood across two routes buys nothing.
  *
  * **An address is never a key in the clear.** It is `addressHash` (a keyed
  * HMAC, the same one a comment row stores), so Redis holds no reader's address
  * either: the comments page promises we do not keep it, and a counter is kept.
  */
+import { createHash } from 'node:crypto';
+
 import { SetMetadata, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { ThrottlerOptions } from '@nestjs/throttler';
+import {
+  ThrottlerStorageService,
+  type ThrottlerOptions,
+  type ThrottlerStorage,
+} from '@nestjs/throttler';
 import type { Request } from 'express';
 
-import { addressHash } from '@cms/shared/server';
+import { addressHash, CLIENT_ADDRESS_HEADER, verifyClientAddress } from '@cms/shared/server';
 
 import type { ApiConfig } from '../config/config';
 import type { RequestWithUser } from './session.guard';
 
 export const BUDGET = 'cms:budget';
 
-export type BudgetName = 'auth' | 'comment';
+/** `sign-in` spends the `auth` budget and, besides, the one of the account it is for. */
+export type BudgetName = 'sign-in' | 'auth' | 'comment';
 
 /** Opt a route into a special budget, on top of the general one. */
 export const Budget = (name: BudgetName): MethodDecorator => SetMetadata(BUDGET, name);
@@ -55,14 +63,28 @@ export function budgetOf(context: ExecutionContext): BudgetName | undefined {
 }
 
 export function trackerFor(
-  request: Pick<RequestWithUser, 'user' | 'ip'> & { apiKey?: { readonly id: string } },
+  request: Pick<RequestWithUser, 'user' | 'ip'> & {
+    headers?: Record<string, string | string[] | undefined>;
+    apiKey?: { readonly id: string };
+  },
   secret: string,
 ): string {
   if (request.user !== undefined) return `user:${request.user.id}`;
   // A content API client is keyed by its key: the public site makes every
   // request from one address, and a second frontend must not share its budget.
   if (request.apiKey !== undefined) return `key:${request.apiKey.id}`;
-  return `ip:${addressHash(secret, request.ip ?? 'unknown')}`;
+  const vouched = verifyClientAddress(request.headers?.[CLIENT_ADDRESS_HEADER], secret);
+  return `ip:${addressHash(secret, vouched ?? request.ip ?? 'unknown')}`;
+}
+
+/** The account a sign-in is for. Hashed: a rate-limit key is no place to keep an email. */
+function accountOf(request: Record<string, unknown>): string {
+  return createHash('sha256').update(emailOf(request)).digest('hex');
+}
+
+function emailOf(request: Record<string, unknown>): string {
+  const email = (request.body as { email?: unknown } | undefined)?.email;
+  return typeof email === 'string' ? email.trim().toLowerCase() : '';
 }
 
 const MINUTE = 60_000;
@@ -81,7 +103,19 @@ export function throttlers(config: ApiConfig): ThrottlerOptions[] {
       ...common,
       name: 'auth',
       limit: config.rateLimitAuth,
-      skipIf: (context) => budgetOf(context) !== 'auth',
+      skipIf: (context) => !['auth', 'sign-in'].includes(budgetOf(context) ?? ''),
+    },
+    // By the account being tried, whatever address the attempts come from: a guesser with a
+    // thousand addresses has a thousand `auth` budgets and one of these. It slows the
+    // guessing and never locks the account, because a stranger could use a lock against
+    // its owner.
+    {
+      ...common,
+      name: 'account',
+      ttl: 15 * MINUTE,
+      limit: config.rateLimitAccount,
+      getTracker: accountOf,
+      skipIf: (context) => budgetOf(context) !== 'sign-in',
     },
     {
       ...common,
@@ -90,4 +124,38 @@ export function throttlers(config: ApiConfig): ThrottlerOptions[] {
       skipIf: (context) => budgetOf(context) !== 'comment',
     },
   ];
+}
+
+/**
+ * How long Redis is left alone after it fails. One that hangs costs a second each time it is
+ * asked, and a request asks once per budget.
+ */
+const ASK_AGAIN_MS = 5_000;
+
+/**
+ * The budgets while Redis is down: counted in this process instead.
+ *
+ * Neither open nor closed. Refusing everything would take the API down with a
+ * counter; letting everything through would leave sign-in open to password
+ * guessing for as long as the outage lasts. The counts start at zero and each replica
+ * keeps its own, so the limit is looser for a while, but there is always one.
+ */
+export class FallbackThrottlerStorage implements ThrottlerStorage {
+  private readonly local = new ThrottlerStorageService();
+  private askAgainAt = 0;
+
+  constructor(private readonly shared: ThrottlerStorage) {}
+
+  async increment(
+    ...args: Parameters<ThrottlerStorage['increment']>
+  ): ReturnType<ThrottlerStorage['increment']> {
+    if (Date.now() < this.askAgainAt) return this.local.increment(...args);
+    try {
+      return await this.shared.increment(...args);
+    } catch {
+      this.askAgainAt = Date.now() + ASK_AGAIN_MS;
+      // Not logged per request: the Redis client already reports the outage.
+      return this.local.increment(...args);
+    }
+  }
 }

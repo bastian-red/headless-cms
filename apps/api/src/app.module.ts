@@ -29,7 +29,7 @@ import { ContentController } from './content/content.controller';
 import { ContentService } from './content/content.service';
 import { DomainErrorFilter } from './common/domain-error.filter';
 import { SessionGuard } from './common/session.guard';
-import { throttlers } from './common/throttle';
+import { FallbackThrottlerStorage, throttlers } from './common/throttle';
 import { HealthController } from './health/health.controller';
 import { HealthService } from './health/health.service';
 import { InfraModule } from './infra/infra.module';
@@ -47,7 +47,8 @@ import { UsersController } from './users/users.controller';
       inject: [API_CONFIG, RedisService],
       useFactory: (config: ApiConfig, redis: RedisService) => ({
         throttlers: throttlers(config),
-        storage: new ThrottlerStorageRedisService(redis.client),
+        errorMessage: 'Too many requests. Wait a few minutes and try again.',
+        storage: new FallbackThrottlerStorage(new ThrottlerStorageRedisService(redis.client)),
       }),
     }),
   ],

@@ -55,6 +55,8 @@ export interface ApiConfig {
   publisherInternalUrl: string;
   rateLimitGlobal: number;
   rateLimitAuth: number;
+  /** Sign-ins to one account, from anywhere, per fifteen minutes. */
+  rateLimitAccount: number;
   rateLimitComment: number;
 }
 
@@ -76,6 +78,7 @@ const ENV_NAMES: Record<string, string> = {
   publisherInternalUrl: 'PUBLISHER_INTERNAL_URL',
   rateLimitGlobal: 'RATE_LIMIT_GLOBAL',
   rateLimitAuth: 'RATE_LIMIT_AUTH',
+  rateLimitAccount: 'RATE_LIMIT_ACCOUNT',
   rateLimitComment: 'RATE_LIMIT_COMMENT',
 };
 
@@ -98,6 +101,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     publisherInternalUrl: httpUrl.transform((v) => v.replace(/\/+$/u, '')),
     rateLimitGlobal: positiveInt,
     rateLimitAuth: positiveInt,
+    rateLimitAccount: positiveInt.default(20),
     rateLimitComment: positiveInt,
   });
 
@@ -111,6 +115,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     publisherInternalUrl: env.PUBLISHER_INTERNAL_URL,
     rateLimitGlobal: env.RATE_LIMIT_GLOBAL,
     rateLimitAuth: env.RATE_LIMIT_AUTH,
+    rateLimitAccount: env.RATE_LIMIT_ACCOUNT,
     rateLimitComment: env.RATE_LIMIT_COMMENT,
   });
 

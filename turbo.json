@@ -28,6 +28,7 @@
     "PORT",
     "PUBLISHER_HEALTH_PORT",
     "PUBLISHER_INTERNAL_URL",
+    "RATE_LIMIT_ACCOUNT",
     "RATE_LIMIT_AUTH",
     "RATE_LIMIT_COMMENT",
     "RATE_LIMIT_GLOBAL",
@@ -71,6 +72,15 @@
     "test": {
       "dependsOn": ["^build"],
       "outputs": ["coverage/**"]
+    },
+    // Its build writes the generated client again, and reading it halfway fails with
+    // "Cannot find module". Both of these read it, so they wait.
+    "@cms/db#test": {
+      "dependsOn": ["^build", "build"],
+      "outputs": ["coverage/**"]
+    },
+    "@cms/db#typecheck": {
+      "dependsOn": ["^build", "build"]
     },
     // The site's build reads published content from the API and prerenders it,
     // so its output depends on data no input hash can see. A cached replay

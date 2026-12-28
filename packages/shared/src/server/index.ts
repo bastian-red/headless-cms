@@ -11,3 +11,4 @@ export * from './api-key';
 export * from './connection-log';
 export * from './webhook';
 export * from './address';
+export * from './client-address';
