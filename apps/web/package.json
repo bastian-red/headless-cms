@@ -14,7 +14,7 @@
     "@cms/shared": "workspace:*",
     "@codemirror/lang-markdown": "6.5.3",
     "@codemirror/state": "6.7.6",
-    "@codemirror/view": "6.44.3",
+    "@codemirror/view": "6.44.5",
     "codemirror": "6.0.2",
     "diff": "8.0.4",
     "next": "16.5.3",
@@ -28,7 +28,7 @@
     "@types/node": "^24.0.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.2.0",
-    "fast-xml-parser": "5.12.1",
+    "fast-xml-parser": "5.12.2",
     "typescript": "^5.6.3",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"
